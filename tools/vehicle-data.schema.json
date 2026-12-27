@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "VehicleInfo root CAN bridge",
+  "type": "object",
+  "required": ["ts", "valid"],
+  "properties": {
+    "ts": {"type": "integer", "description": "采集时间，Unix 秒"},
+    "rpm": {"type": ["integer", "null"], "minimum": 0, "maximum": 8000},
+    "battery_mv": {"type": ["integer", "null"], "minimum": 0, "maximum": 30000},
+    "odometer_km": {"type": ["number", "null"], "minimum": 0},
+    "coolant_c": {"type": ["number", "null"], "minimum": -40, "maximum": 150},
+    "valid": {
+      "type": "object",
+      "required": ["rpm", "battery", "odometer", "coolant"],
+      "properties": {
+        "rpm": {"type": "boolean"},
+        "battery": {"type": "boolean"},
+        "odometer": {"type": "boolean"},
+        "coolant": {"type": "boolean"}
+      }
+    },
+    "source": {"type": "string", "enum": ["vcrm", "can", "logcat", "tms"]}
+  }
+}
