@@ -1,6 +1,56 @@
-# HSAE NX4C 车机系统研究笔记 · 2023 款途胜 L（脱敏开源版）
+<div align="center">
+  <img src="docs/assets/nx4c-notes-mark.svg" width="112" height="112" alt="HSAE NX4C Notes 项目标识：深色底上的琥珀色信号波形与 NX4C 字样">
+  <h1>HSAE NX4C Notes</h1>
+  <p><strong>Read-only systems research for the HSAE NX4C head unit.</strong><br>
+  Authorization boundaries, vehicle-data paths and CAN-level signal notes for the 2023 Hyundai Tucson L.</p>
+  <p><sub>车机系统只读逆向笔记 · 系统分层 / 授权边界 / 车辆数据通道 / CAN 帧级解码 · 2023 款途胜 L</sub></p>
+  <p>
+    <img src="https://img.shields.io/badge/Research-Read%20only-B45309?style=flat-square&amp;labelColor=0F172A" height="20" alt="Research scope: read only">
+    <img src="https://img.shields.io/badge/Target-2023%20Tucson%20L-334155?style=flat-square&amp;labelColor=0F172A&amp;logo=hyundai&amp;logoColor=white" height="20" alt="Target: 2023 Tucson L">
+    <img src="https://img.shields.io/badge/Platform-HSAE%20NX4C-92400E?style=flat-square&amp;labelColor=0F172A&amp;logo=nxp&amp;logoColor=white" height="20" alt="Platform: HSAE NX4C">
+    <img src="https://img.shields.io/badge/Focus-CAN%20%C2%B7%20Binder%20%C2%B7%20SDK-9A3412?style=flat-square&amp;labelColor=0F172A" height="20" alt="Focus: CAN, Binder and SDK">
+    <img src="https://img.shields.io/badge/License-MIT-15803D?style=flat-square&amp;labelColor=0F172A&amp;logo=opensourceinitiative&amp;logoColor=white" height="20" alt="License: MIT">
+  </p>
+  <p>
+    <strong><a href="#english-overview">English overview</a></strong>
+    &nbsp;·&nbsp; <a href="#zh-overview">简体中文</a>
+    &nbsp;·&nbsp; <a href="docs/DEVICE-PROFILE.md">设备档案</a>
+    &nbsp;·&nbsp; <a href="docs/can/CAN-SIGNAL-NOTES.md">CAN 信号笔记</a>
+    &nbsp;·&nbsp; <a href="docs/reverse-engineering/SECURITY-BOUNDARIES.md">权限边界</a>
+    &nbsp;·&nbsp; <a href="https://github.com/2jspbtpwk2-web/VehicleInfo-HSAE-Android44">配套应用 ↗</a>
+  </p>
+</div>
 
-> **目标车型：2023 款北京现代途胜 L**（第五代途胜 L 长轴距版，国内车型）· 车机 **航盛 HSAE NX4C** · 最后更新：2026-12-27
+## English overview
+
+### Scope and purpose
+
+**HSAE NX4C Notes** is a sanitized research notebook from a read-only study of the head unit fitted to the **2023 Hyundai Tucson L**. The target is HSAE NX4C (`nx4c_avnt_imx6q`): NXP/Freescale i.MX6Q, Android 4.4.3 (API 19), firmware `NX4C_AVNT_V1.08.4`, with a 960×1280 portrait display. It asks a practical interoperability question: on this stock head unit, what vehicle data can a third-party app read through public or legitimately available interfaces, why are other values gated, and how should the data that is available be interpreted?
+
+### What the notes explain
+
+- **System layers and identity.** How app-facing `com.hsae.autosdk.*` APIs, `AutoCore` (UID 1000, platform-signed Binder services), the Infobank TMS stack and MCU/vehicle buses relate to one another. Copying an APK into `/system/app` or declaring `sharedUserId` does not confer the platform signature or UID 1000 identity.
+- **Authorization boundaries.** The package-bound, permission-masked `VehicleListener` key model (`parseKey`: Base64 → XOR → JSON with package and `data1`/`data2` masks), why platform signing does not exempt a caller from data-key checks, and which TMS Binder paths are limited to system or specially permitted callers. No usable key or private signing material is published.
+- **Vehicle-data paths and CAN decoding.** The vehicle-data chapter surveys six practical surfaces: public SDK getters, no-key `VehicleStatusListener` callbacks, key-gated `VehicleListener` callbacks, system-level TMS Binder callbacks, root-read `TLC`/`TLCJ` diagnostic logs, and root-only inspection of `vcrmData`. For this car, the CAN text stream is the most complete verified read-only channel; `vcrmData` is not claimed to be fully decoded. The CAN notes record verified frame positions for turn indicators, headlights and brake light (`ICU_07_200ms`, `ICU_03_200ms`), gear (`TCU_01_10ms_1`), and EPB steady codes (`01/28`, `00/24`) versus transition codes (`00/38`, `00/3C`). They also explain why “dead” log keys such as `TSig*` and `StopLamp*` stay zero and must not override real frame bytes.
+- **Read-only tooling.** A small set of shell and Python 3 scripts copies evidence for offline analysis, summarizes drive logs, and screens candidate fields. They perform no vehicle control, and the `vcrmData` and TMS parsers list candidates rather than claiming a final format.
+
+### Evidence, unknowns and responsible use
+
+Four evidence labels are used throughout: **Verified** (direct on-vehicle capture, command output or observation), **Static analysis** (APK structure and call paths), **Inference** (plausible but not directly confirmed), and **Unknown** (no evidence yet). Historical snapshots retain earlier interpretations on purpose; where static reading and later vehicle experiments disagree, observed behavior wins and the revised [CAN signal notes](docs/can/CAN-SIGNAL-NOTES.md) state the correction. Open questions remain visible, including steering-angle sign, complete sunroof value semantics, DTC bytes, A/C frame meanings and full `vcrmData` decoding.
+
+The work was performed on the author's own device for learning, maintenance and interoperability research. It is not official documentation from HSAE, Infobank or Hyundai/Kia. Root read-only logs and public getters are the observation methods used here; control, upgrade and diagnostic-clear chains appear only as static-analysis records and are not recommended procedures. The public edition contains no manufacturer APKs, firmware, private keys, usable authorization keys, raw vehicle captures or personal data.
+
+**Companion application.** [VehicleInfo](https://github.com/2jspbtpwk2-web/VehicleInfo-HSAE-Android44) turns confirmed signals into a read-only desktop card and portrait app. This repository explains **what the head unit is, why access behaves as it does, and what remains unknown**; the companion focuses on how to build a display from the confirmed subset.
+
+**Start here:** [Device profile](docs/DEVICE-PROFILE.md) · [CAN signal notes](docs/can/CAN-SIGNAL-NOTES.md) · [Security boundaries](docs/reverse-engineering/SECURITY-BOUNDARIES.md) · [VehicleInfo companion](https://github.com/2jspbtpwk2-web/VehicleInfo-HSAE-Android44)
+
+---
+
+<a id="zh-overview"></a>
+
+## 项目概览
+
+> **目标车型：2023 款北京现代途胜 L**（第五代途胜 L 长轴距版，国内车型）· 车机 **航盛 HSAE NX4C** · 最后更新：2026-12-28
 
 本仓库是对 **2023 款途胜 L 原车 HSAE NX4C 车机**的只读逆向工程与数据通道研究笔记。内容包括：系统分层与核心调用链、UID 1000 / 平台签名 / Binder 权限边界、车辆数据接口与授权 key 模型、Infobank `TLC/TLCJ` CAN 诊断日志的帧级解码表、一套只读抓包/解析小工具，以及仍属未知的问题清单。
 
@@ -98,7 +148,7 @@ MCU / 车身 / CAN 总线 / 摄像头 / 音频
 
 > 注意：`docs/reverse-engineering/` 是 **2026-11 中期的静态分析快照**。当时部分推断（例如「第三方 `RemoteRenderService` 卡片永远不会被 Launcher 绑定」）后来被实车实验修正。静态分析与实车行为不一致时，**以实车结果为准**，历史文档保留作演进记录而不是当前结论。
 
-### 3.2 车辆数据的五条通道
+### 3.2 车辆数据的主要通道
 
 | 通道 | 权限 / 条件 | 可取内容 | 证据等级 |
 |---|---|---|---|
