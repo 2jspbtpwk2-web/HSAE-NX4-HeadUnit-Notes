@@ -1,6 +1,6 @@
 # 设备档案 · 2023 款途胜 L / HSAE NX4C
 
-> 本文是**车机本身**的档案：车型年款、硬件软件基线、系统进程与身份、只读数据通道和已知环境坑。不记录某个应用版本的业务逻辑；配套应用见 [VehicleInfo-HSAE-Android44](https://github.com/2jspbtpwk2-web/VehicleInfo-HSAE-Android44)。
+> 本文是**车机本身**的档案：车型年款、硬件软件基线、系统进程与身份、只读数据通道和已知环境坑。不记录某个应用版本的业务逻辑；配套应用见 [VehicleInfo-HSAE-Android44](https://github.com/2jspbtpwk2-web/VehicleInfo-HSAE-Android44)。2026-12-29 补充了目标固件上的可见性门运行观测与探针风险。
 
 ---
 
@@ -56,6 +56,7 @@
 - **渲染代理**：原厂 Launcher 用 `IRemoteRenderInterface`（`onSurfaceCreated/Changed/Destroyed/onTouchEvent/registerCallback` 等）把 Surface 交给被认可的地图卡包；反向 `IMapWidgetControl` 有 `startRendering`/`stopRendering`/`setSVMShowMap` 回调方向。
 - **控制 extras**：服务启动 extras 中出现 `map_control`（-1/1）、`rever_control`（-1/1）；权限边沿涉及 `com.hsae.permission.simulate` 从 0→1。这是开发期在自有车机上观察/适配所得，不同固件可能改变。
 - **行为特征**：Launcher 在前台桌面时地图卡可见；其他应用覆盖或 Launcher 判定隐藏时 `mapControl(false,true)` 会隐藏/停止渲染；`mbStartMapTimeOut` 有超时路径。
+- **第三方 `RemoteRenderService` 可见性门观测（2026-12-29，单次受控场景）**：在目标固件、静止停车、只读车辆数据的带门控实验构建上，进入系统 Settings 后先后记录 `render.pause`、`surface.destroy`；卡片渲染心跳冻结，截屏只见 Settings，无卡片叠加。以显式 HOME category Intent 回桌面后观察到 Surface 重建、首帧、动态卡片与心跳恢复，PID 保持；第二轮从发起恢复到首帧约 **17.5 s**。这是应用实验侧的边界行为，不是系统对所有第三方卡片提供通用生命周期保证；物理 HOME 键、FPS/时延目标、其他覆盖应用/固件与真实行车未验证，详见 [应用仓实测证据](https://github.com/2jspbtpwk2-web/VehicleInfo-HSAE-Android44/blob/main/docs/COMPATIBILITY-AND-EVIDENCE.md)。
 - **安全提示**：本项目开源应用只读车辆数据，但仍建议在做任何 Launcher/卡片实验前备份原厂地图包并准备回滚。公开仓库不含系统 APK、平台签名材料或改包脚本。
 
 ---
@@ -99,9 +100,12 @@ EMS_02_10ms_1 : b4 & 0x01 → 刹车（与刹车灯同步）
 
 ## 6. 开发者自身环境的已知边界（避免误导）
 
+> **工具安全警告（目标固件实测，2026-12-29）**：**不要对目标车机运行 `dumpsys power` 或 `DisplayPowerController` dump 作为“无副作用”探针。** 本项目取证时对目标车机运行 `dumpsys power`／触发 `DisplayPowerController.dumpLocal:1270` 的空指针崩溃（`NullPointerException`），导致 `system_server` 与 Android 框架重启；**不是整机供电或内核重启**。普通只读车辆信息 App 不调用该接口；具体触发条件与根因【未知】，其他固件是否同样受影响未验证。排查亮灭、电源或渲染时不要重复这一试探；应用可见性证据应观察自身生命周期事件与心跳（被覆盖时心跳冻结是预期）。
+
 - 文档里的实车观测来自开发期自有车辆的自愿测试；原始抓包、照片、日志、车机序列号等**不入库**。统计数据（如 1206 s、3447 帧、最大间隔 1.51 s）是脱敏后的聚合事实。
 - CPU 采样（`scan-1201-124530.txt` 等）是历史环境的只读 `dumpsys` 内容；不同车况/温度/后台应用会有差异，**不是本车正常基线承诺**。
 - `dumpsys cpuinfo` 中进程百分比以单核为 100%；总量口径受 `dumpsys` 原始输出归一化影响，引用时按原文，不据此推导。
+- **2026-12-29 的 CPU 口径不同**：目标机上旧脚本依赖的 `dumpsys cpuinfo` 文本解析没有可用结果，因此当日不拿它作验收；改为固定卡片进程 PID 的 `/proc/<pid>/stat` `utime+stime` 差值（Android `USER_HZ=100`）除以宿主单调墙钟。在静止、只读、带可见性门实验构建的 19 个样本、180.073 s 中，心跳推进且 PID 无重启，单核等价平均 **15.9158%**（约 15.92%）、10 s 窗口峰值 **19.2942%**（约 19.29%），低于该次 40% 单核等价预算；双核容量归一约 7.96% 仅辅助，不用于声称更低占用。该短时有界读数不是历史旧版的降幅，不是车辆正常 CPU 基线，也不外推真实行车、长时稳定性、内存或 FPS；详见 [应用仓实测证据](https://github.com/2jspbtpwk2-web/VehicleInfo-HSAE-Android44/blob/main/docs/COMPATIBILITY-AND-EVIDENCE.md)。
 - 部分包/窗口/权限行为（Launcher 卡片、Binder 绑定、回桌面）在静态分析与实车间有出入；实车优先，历史快照只作追溯。
 - 任何涉及控制、升级、诊断清除的系统接口均不属于只读数据通道；本档案不提供其操作步骤。
 
@@ -112,4 +116,4 @@ EMS_02_10ms_1 : b4 & 0x01 → 刹车（与刹车灯同步）
 - [`can/CAN-SIGNAL-NOTES.md`](can/CAN-SIGNAL-NOTES.md) —— 帧级解码、死键、未知
 - [`reverse-engineering/SECURITY-BOUNDARIES.md`](reverse-engineering/SECURITY-BOUNDARIES.md) —— 普通 App / 系统 App / root
 - [`reverse-engineering/ARCHITECTURE.md`](reverse-engineering/ARCHITECTURE.md) —— 分层与调用链
-- 应用侧：[VehicleInfo-HSAE-Android44](https://github.com/2jspbtpwk2-web/VehicleInfo-HSAE-Android44)
+- 应用侧：[VehicleInfo-HSAE-Android44](https://github.com/2jspbtpwk2-web/VehicleInfo-HSAE-Android44) · [适配边界与实测证据](https://github.com/2jspbtpwk2-web/VehicleInfo-HSAE-Android44/blob/main/docs/COMPATIBILITY-AND-EVIDENCE.md)

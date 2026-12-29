@@ -40,6 +40,12 @@ Four evidence labels are used throughout: **Verified** (direct on-vehicle captur
 
 The work was performed on the author's own device for learning, maintenance and interoperability research. It is not official documentation from HSAE, Infobank or Hyundai/Kia. Root read-only logs and public getters are the observation methods used here; control, upgrade and diagnostic-clear chains appear only as static-analysis records and are not recommended procedures. The public edition contains no manufacturer APKs, firmware, private keys, usable authorization keys, raw vehicle captures or personal data.
 
+### Bounded runtime note (2026-12-29)
+
+A later system-side observation on the target firmware concerned a third-party `RemoteRenderService` experiment carrying a visibility gate. In one stationary, read-only on-vehicle session, covering the desktop with Settings produced the lifecycle records `render.pause` and `surface.destroy`; the card's render heartbeat stopped advancing and the captured screen showed Settings with no card overlay. Returning through an explicit HOME-category Intent restored the Surface, first frame, dynamic card and heartbeat with the same PID; the second recovery took about **17.5 s** in that single observation. This is a bounded result for one build and scene, not evidence for physical HOME-key behavior, frame-rate or latency targets, other applications or firmware, or real driving. A separate short fixed-PID `/proc/<pid>/stat` sample (19 samples over 180.073 s) measured **15.92%** single-core-equivalent average CPU and a **19.29%** peak in a 10 s window, below that run's 40% budget; it is not a speedup against a historical build or a long-duration device guarantee. The [companion evidence notes](https://github.com/2jspbtpwk2-web/VehicleInfo-HSAE-Android44/blob/main/docs/COMPATIBILITY-AND-EVIDENCE.md) give the measurement scope and remaining unknowns.
+
+**Probe safety on this target.** Do not use `dumpsys power` or a `DisplayPowerController` dump as a “no-side-effect” probe. During evidence collection on 2026-12-29 it triggered a `NullPointerException` at `DisplayPowerController.dumpLocal:1270` in `system_server` and restarted the Android framework (not a whole-vehicle power or kernel reboot). This is an on-target safety observation, not a claim that the same dump is safe on other firmware or a complete root-cause analysis. Ordinary read-only vehicle telemetry apps do not call it; see the [device profile](docs/DEVICE-PROFILE.md#6-开发者自身环境的已知边界避免误导).
+
 **Companion application.** [VehicleInfo](https://github.com/2jspbtpwk2-web/VehicleInfo-HSAE-Android44) turns confirmed signals into a read-only desktop card and portrait app. This repository explains **what the head unit is, why access behaves as it does, and what remains unknown**; the companion focuses on how to build a display from the confirmed subset.
 
 **Start here:** [Device profile](docs/DEVICE-PROFILE.md) · [CAN signal notes](docs/can/CAN-SIGNAL-NOTES.md) · [Security boundaries](docs/reverse-engineering/SECURITY-BOUNDARIES.md) · [VehicleInfo companion](https://github.com/2jspbtpwk2-web/VehicleInfo-HSAE-Android44)
@@ -50,7 +56,7 @@ The work was performed on the author's own device for learning, maintenance and 
 
 ## 项目概览
 
-> **目标车型：2023 款北京现代途胜 L**（第五代途胜 L 长轴距版，国内车型）· 车机 **航盛 HSAE NX4C** · 最后更新：2026-12-28
+> **目标车型：2023 款北京现代途胜 L**（第五代途胜 L 长轴距版，国内车型）· 车机 **航盛 HSAE NX4C** · 最后更新：2026-12-29
 
 本仓库是对 **2023 款途胜 L 原车 HSAE NX4C 车机**的只读逆向工程与数据通道研究笔记。内容包括：系统分层与核心调用链、UID 1000 / 平台签名 / Binder 权限边界、车辆数据接口与授权 key 模型、Infobank `TLC/TLCJ` CAN 诊断日志的帧级解码表、一套只读抓包/解析小工具，以及仍属未知的问题清单。
 
@@ -211,6 +217,14 @@ MCU / 车身 / CAN 总线 / 摄像头 / 音频
 - 诊断清除（`IDiagnose`）与升级（`ISoc.upgrade`）是高风险写链路，不属于只读研究范围。
 - 三种身份边界详表见 [`docs/reverse-engineering/SECURITY-BOUNDARIES.md`](docs/reverse-engineering/SECURITY-BOUNDARIES.md)。
 
+### 3.5 运行观测与探针边界（2026-12-29）
+
+以下从系统侧记录目标固件上的运行现象；应用侧实现、测量口径与证据等级见配套应用仓的 [适配边界、证据状态与已知未知](https://github.com/2jspbtpwk2-web/VehicleInfo-HSAE-Android44/blob/main/docs/COMPATIBILITY-AND-EVIDENCE.md)。
+
+- **第三方 `RemoteRenderService` 的可见性门观测【已验证，单次受控场景】**：在 2023 款途胜 L 目标车机、静止停车、只读车辆数据的带门控实验构建上，进入系统 Settings 后先后记录 `render.pause`、`surface.destroy`；卡片渲染心跳冻结，截屏只见 Settings，无卡片叠加。以显式 HOME category Intent 回桌面后，观察到 Surface 重建、首帧、动态卡片与心跳恢复，PID 保持；第二轮从发起恢复到首帧约 **17.5 s**。旧模拟 HOME 键/广播路径不稳定，旧脚本 `home` 阶段 SKIP，其整体 `verdict=false` 既不代表本次核心修复失败，也不代表全部验收通过。物理 HOME 键、逐帧 FPS、≤1200 ms 等时延目标、其他应用/固件与真实行车均未验证。这是应用实验的边界观察，不是系统提供的通用生命周期保证。
+- **CPU 观测口径【已验证，短时有界】**：目标机上旧脚本依赖的 `dumpsys cpuinfo` 文本解析没有可用结果；本次改用固定卡片进程 PID 的 `/proc/<pid>/stat` `utime+stime` 差值（Android `USER_HZ=100`）除以宿主单调墙钟。19 个样本、180.073 s，期间渲染心跳推进且 PID 无重启：单核等价平均 **15.9158%**（约 15.92%）、10 s 窗口峰值 **19.2942%**（约 19.29%），低于本次 40% 单核等价预算。双核容量归一约 7.96% 仅辅助换算，不能用来声称占用更低或预算更宽松；该结果不是相对历史旧版的降幅，也不是设备长时间基线。
+- **工具安全警告｜不要把 `dumpsys power` 当成无副作用探针【目标固件实测风险】**：2026-12-29 在本项目取证中，对目标车机运行 `dumpsys power`／触发 `DisplayPowerController.dumpLocal:1270` 的空指针崩溃（`NullPointerException`），导致 `system_server` 与 Android 框架重启；这不是整机供电或内核重启。普通只读车辆信息 App 不调用它。具体触发条件与根因【未知】，不要为判断屏幕亮灭/电源状态在目标车机上试探性运行；其他固件是否同样受影响亦未验证。
+
 ---
 
 ## 四、`tools/`：只读采集与分析脚本
@@ -296,6 +310,7 @@ python3 tools/analyze-drive.py ./captures/logcat.txt
 - 仅用于**自己的车辆**、学习与互操作研究；不要用于他人车辆、未授权访问或绕过安全控制。
 - 本项目的读取方式以 root 只读日志文本和公开 getter 为主；不要执行或推广文档中仅作静态记录的**写车控、升级、诊断清除**路径。
 - 不要修改 CPU governor/在线核、不要改 Launcher/系统分区、不要刷未知固件。需要安装自己应用时先备份原厂包并确认可回滚。
+- **不要对目标车机运行 `dumpsys power` 或 `DisplayPowerController` dump 作为无副作用探针**：项目在 2026-12-29 取证时实测触发 `system_server` 空指针崩溃并导致 Android 框架重启（不是整机断电/内核重启），详见 [§3.5](#35-运行观测与探针边界2026-12-29) 与 [设备档案 §6](docs/DEVICE-PROFILE.md#6-开发者自身环境的已知边界避免误导)。普通只读车辆信息 App 不调用此接口。
 - 发现文档有错误欢迎提出带脱敏证据的 Issue；涉及实车数据的附件请先去掉所有标识与位置。
 
 ---
